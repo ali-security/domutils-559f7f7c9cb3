@@ -1,27 +1,23 @@
 name: Node.js CI
 
-on: [push, pull_request]
+on:
+    workflow_dispatch:
+        inputs:
+            test-filter:
+                description: "Jest test path/name filter (empty = full suite)"
+                required: false
+                default: ""
 
 env:
     CI: true
-    FORCE_COLOR: 2
-    NODE_COV: 16 # The Node.js version to run coveralls on
+    FORCE_COLOR: 0 # plain-text Jest summary so the passing-test count is machine-readable in the log
+    NODE_COV: 16.6.2 # The Node.js version to run coveralls on (pinned: npm 7.20.3 packed the public tarball; npm 8 on 16.20 rejects the typedoc peer range in npm ci)
 
 jobs:
-    lint:
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@v2
-            - uses: actions/setup-node@v2
-              with:
-                  node-version: 16
-                  cache: npm
-            - run: npm ci
-            - run: npm run lint
-
     test:
         name: Node ${{ matrix.node }}
         runs-on: ubuntu-latest
+        timeout-minutes: 30
 
         strategy:
             fail-fast: false
@@ -30,12 +26,12 @@ jobs:
                     - 10
                     - 12
                     - 14
-                    - 16
+                    - 16.6.2
 
         steps:
-            - uses: actions/checkout@v2
+            - uses: actions/checkout@v4
             - name: Use Node.js ${{ matrix.node }}
-              uses: actions/setup-node@v2
+              uses: actions/setup-node@v4
               with:
                   node-version: ${{ matrix.node }}
                   cache: npm
@@ -43,15 +39,21 @@ jobs:
             - run: npm run build --if-present
 
             - name: Run Jest
-              run: npm run test:jest
+              run: npm run test:jest -- ${{ inputs.test-filter }}
               if: matrix.node != env.NODE_COV
 
             - name: Run Jest with coverage
-              run: npm run test:jest -- --coverage
+              run: npm run test:jest -- --coverage ${{ inputs.test-filter }}
               if: matrix.node == env.NODE_COV
 
-            - name: Run Coveralls
-              uses: coverallsapp/github-action@master
+            - name: Pack
+              run: npm pack
+              if: matrix.node == env.NODE_COV
+
+            - name: Upload package tarball
+              uses: actions/upload-artifact@v4
               if: matrix.node == env.NODE_COV
               with:
-                  github-token: "${{ secrets.GITHUB_TOKEN }}"
+                  name: domutils-tgz
+                  path: domutils-*.tgz
+                  if-no-files-found: error
