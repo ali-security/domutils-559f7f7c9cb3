@@ -80,20 +80,31 @@ export function findOne(
     nodes: Node[],
     recurse = true
 ): Element | null {
-    let elem = null;
+    /*
+     * The child lists being searched, innermost last, with the index of the
+     * next node to check in each. An explicit stack instead of native
+     * recursion, so deeply nested documents can't overflow the call stack.
+     */
+    const stack: { nodes: Node[]; index: number }[] = [{ nodes, index: 0 }];
 
-    for (let i = 0; i < nodes.length && !elem; i++) {
-        const checked = nodes[i];
-        if (!isTag(checked)) {
+    while (stack.length > 0) {
+        const list = stack[stack.length - 1];
+        // The length is read on every step, as callbacks may change the list.
+        if (list.index >= list.nodes.length) {
+            stack.pop();
             continue;
-        } else if (test(checked)) {
-            elem = checked;
-        } else if (recurse && checked.children.length > 0) {
-            elem = findOne(test, checked.children);
+        }
+        const checked = list.nodes[list.index++];
+        if (!isTag(checked)) continue;
+        if (test(checked)) return checked;
+        if (!recurse) continue;
+        const { children } = checked;
+        if (children.length > 0) {
+            stack.push({ nodes: children, index: 0 });
         }
     }
 
-    return elem;
+    return null;
 }
 
 /**
@@ -105,13 +116,7 @@ export function existsOne(
     test: (elem: Element) => boolean,
     nodes: Node[]
 ): boolean {
-    return nodes.some(
-        (checked) =>
-            isTag(checked) &&
-            (test(checked) ||
-                (checked.children.length > 0 &&
-                    existsOne(test, checked.children)))
-    );
+    return findOne(test, nodes) !== null;
 }
 
 /**

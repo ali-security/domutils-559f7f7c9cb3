@@ -1,4 +1,5 @@
 import fixture from "./__fixtures__/fixture";
+import { parseDocument } from "htmlparser2";
 import { ElementType } from "domelementtype";
 import {
     getElements,
@@ -57,6 +58,13 @@ describe("legacy", () => {
             ));
         it("returns `null` for unknown IDs", () =>
             expect(getElementById("asdfs", fixture, true)).toBeNull());
+        it("finds deeply nested nodes without overflowing", () => {
+            const nodes = parseDocument(
+                `${"<div>".repeat(20_000)}<p id="deep"></p>`
+            ).children;
+            expect(getElementById("deep", nodes)?.name).toBe("p");
+            expect(getElementById("asdfs", nodes)).toBeNull();
+        });
     });
 
     describe("getElementsByTagName", () => {
